@@ -2,3 +2,4 @@ tavily-python
 openai
 transformers
 torch
+google-search-results

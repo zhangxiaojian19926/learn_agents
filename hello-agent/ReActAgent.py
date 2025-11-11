@@ -35,9 +35,9 @@ class ReActAgent:
             if not action: print("警告：未能解析出有效的Action，流程终止。"); break
             
             if action.startswith("Finish"):
-                final_answer = self._parse_action_input(action)
-                print(f"🎉 最终答案: {final_answer}")
-                return final_answer
+                final_answer = re.search(r"Finish: (.*)", action)
+                print(f"🎉 最终答案: {final_answer.group(1).strip() if final_answer else None}")
+                return final_answer.group(1).strip() if final_answer else None
             
             tool_name, tool_input = self._parse_action(action)
             if not tool_name or not tool_input:

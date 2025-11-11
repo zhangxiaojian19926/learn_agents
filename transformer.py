@@ -70,29 +70,22 @@ class MultiHeadAttention(nn.Module):
     
     def split_heads(self, x):
         """将输入张量拆分为多个头"""
-        # 获取输入张量的形状(batch_size, seq_len, d_model)
-        # 变化为(batch_size, num_heads, seq_len, d_k)
+        # 输入形状: (batch_size, seq_len, d_model)
         batch_size, seq_len, d_model = x.size()
-        
-        # 1. 拆分多头
-        x = x.view(batch_size, seq_len, self.num_heads, self.d_k)
-        
-        # 2. 转置
-        x = x.transpose(1, 2)
+        # 拆分并转置为: (batch_size, num_heads, seq_len, d_k)
+        x = x.view(batch_size, seq_len, self.num_heads, self.d_k).transpose(1, 2)
+        return x
     
     def combine_heads(self, x):
         """将多头结果组合为单个输出"""
-        # 获取输入张量的形状(batch_size, num_heads, seq_len, d_k)
-        # 改变形状为(batch_size, seq_len, num_heads, d_k)
-        batch_size, seq_len, num_heads, d_k = x.size()
-        
-        # 1. 转置
-        x = x.transpose(1, 2).contiguous().view(batch_size, seq_len, self.d_model)
-        
+        # 输入形状: (batch_size, num_heads, seq_len, d_k)
+        batch_size, num_heads, seq_len, d_k = x.size()
+        # 转置并合并为: (batch_size, seq_len, d_model)
+        x = x.transpose(1, 2).contiguous().view(batch_size, seq_len, self.num_heads * self.d_k)
         return x
 
     def forward(self, query, key, value, mask=None):
-        #1. 对Q K V进行线性变换
+        #1. 对Q K V进行线性变换 + 拆分多头
         Q = self.split_heads(self.W_q(query))
         K = self.split_heads(self.W_k(key))
         V = self.split_heads(self.W_v(value))
@@ -113,8 +106,8 @@ class PositionWiseFeedForward(nn.Module):
     """
     位置感知前馈模块
     """
-    def __init__(self, d_model, d_ff, dropout) -> None:
-        super(PositionWiseFeedForward).__init__()
+    def __init__(self, d_model, d_ff, dropout):
+        super(PositionWiseFeedForward, self).__init__()  # 注意：原代码少了逗号，这里修正
         self.liner1 = nn.Linear(d_model, d_ff)
         self.dropout = nn.Dropout(dropout)
         self.linear2 = nn.Linear(d_ff, d_model)
@@ -134,23 +127,23 @@ class EncoderLayer(nn.Module):
     """
     编码核心层
     """
-    def __init__(self, d_model, num_heads, d_ff, dropput):
+    def __init__(self, d_model, num_heads, d_ff, dropout):
         super(EncoderLayer, self).__init__()
-        self.self_attn = MultiHeadAttention() # 待实现
-        self.feed_forward = PositionWiseFeedForward() # TODO
+        self.self_attn = MultiHeadAttention(d_model, num_heads)  # 补全实例化
+        self.feed_forward = PositionWiseFeedForward(d_model, d_ff, dropout)  # 补全实例化
         self.norm1 = nn.LayerNorm(d_model)
         self.norm2 = nn.LayerNorm(d_model)
-        self.droput = nn.Dropout(dropput)
+        self.dropout = nn.Dropout(dropout)  # 原代码变量名打错，修正为dropout
     
     def forward(self, x, mask):
         # 残差链接与层归一化
         # 1. 多头注意力
         attn_output = self.self_attn(x, x, x, mask)
-        x = self.norm1(x + self.droput(attn_output))
+        x = self.norm1(x + self.dropout(attn_output))  # 修正dropout变量
         
         # 2. 前馈网络
         ff_output = self.feed_forward(x)
-        x = self.norm2(x + self.droput(ff_output))
+        x = self.norm2(x + self.dropout(ff_output))  # 修正dropout变量
         
         return x
     
@@ -160,29 +153,29 @@ class DecoderLayer(nn.Module):
     """
     解码核心层
     """
-    def __init__(self, d_model, num_heads, d_ff, dropput):
+    def __init__(self, d_model, num_heads, d_ff, dropout):
         super(DecoderLayer, self).__init__()
-        self.self_attn = MultiHeadAttention() # 待实现
-        self.cross_attn = MultiHeadAttention()
-        self.feed_forward = PositionWiseFeedForward() 
+        self.self_attn = MultiHeadAttention(d_model, num_heads)  # 补全实例化
+        self.cross_attn = MultiHeadAttention(d_model, num_heads)  # 补全实例化
+        self.feed_forward = PositionWiseFeedForward(d_model, d_ff, dropout)  # 补全实例化
         self.norm1 = nn.LayerNorm(d_model)
         self.norm2 = nn.LayerNorm(d_model)
         self.norm3 = nn.LayerNorm(d_model)
-        self.droput = nn.Dropout(dropput)
+        self.dropout = nn.Dropout(dropout)  # 原代码变量名打错，修正为dropout
     
     def forward(self, x, encoder_output, src_mask, tgt_mask):
         # 残差链接与层归一化
         # 1. 自注意力
         attn_output = self.self_attn(x, x, x, tgt_mask)
-        x = self.norm1(x + self.droput(attn_output))
+        x = self.norm1(x + self.dropout(attn_output))  # 修正dropout变量
         
         # 2. 外部注意力
         cross_attn_output = self.cross_attn(x, encoder_output, encoder_output, src_mask)
-        x = self.norm2(x + self.droput(cross_attn_output))
+        x = self.norm2(x + self.dropout(cross_attn_output))  # 修正dropout变量
         
         # 3. 前馈网络
         ff_output = self.feed_forward(x)
-        x = self.norm3(x + self.droput(ff_output))
+        x = self.norm3(x + self.dropout(ff_output))  # 修正dropout变量
         
         return x
     
